@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>S — Milestone Exchange</title>
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --bg: #050505; --text: #ffffff; --border: #1a1a1a; --accent: #00ff41; --glass: rgba(255, 255, 255, 0.03); }
+        * { box-sizing: border-box; font-family: 'Inter', -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; }
+        body, html { margin: 0; background: var(--bg); color: var(--text); overflow-x: hidden; width: 100%; height: 100%; }
+        .hidden { display: none !important; }
+        
+        /* MODERN AUTH UI */
+        #authScreen { position: fixed; inset: 0; background: #000; z-index: 4000; display: flex; flex-direction: column; }
+        .auth-container { display: flex; width: 100%; height: 100%; }
+        
+        .auth-hero { flex: 1; background: radial-gradient(circle at bottom left, #111, #000); display: flex; flex-direction: column; justify-content: center; padding: 60px; border-right: 1px solid var(--border); }
+        .auth-hero h1 { font-size: clamp(3rem, 8vw, 5rem); letter-spacing: -3px; margin: 0; line-height: 0.9; background: linear-gradient(to bottom, #fff, #444); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        
+        .auth-form-side { width: 450px; display: flex; flex-direction: column; justify-content: center; padding: 40px; background: #000; }
+        .auth-card { width: 100%; max-width: 320px; margin: 0 auto; animation: fadeIn 0.5s ease; }
+        .auth-card h2 { font-size: 0.7rem; letter-spacing: 4px; color: var(--accent); margin-bottom: 30px; text-transform: uppercase; }
+
+        .input-group { margin-bottom: 25px; }
+        .input-group label { display: block; font-size: 0.55rem; color: #555; margin-bottom: 8px; letter-spacing: 1px; }
+        .modern-input { width: 100%; background: transparent; border: none; border-bottom: 1px solid #222; padding: 10px 0; color: #fff; font-size: 1rem; transition: 0.3s; border-radius: 0; }
+        .modern-input:focus { outline: none; border-color: var(--accent); }
+
+        /* MAIN INTERFACE */
+        header { position: fixed; top: 0; width: 100%; display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; background: rgba(0,0,0,0.8); z-index: 1000; border-bottom: 1px solid var(--border); backdrop-filter: blur(15px); }
+        .logo { font-size: 1.2rem; font-weight: 900; letter-spacing: 5px; cursor: pointer; }
+        nav { display: flex; gap: 20px; }
+        nav a { font-size: 0.6rem; letter-spacing: 2px; cursor: pointer; text-decoration: none; color: #fff; opacity: 0.5; transition: 0.3s; }
+        nav a:hover { opacity: 1; }
+        
+        .top-bar { position: fixed; top: 55px; width: 100%; padding: 10px 20px; background: #000; border-bottom: 1px solid var(--border); z-index: 900; display: flex; justify-content: space-between; font-size: 0.65rem; color: #666; }
+        
+        .page { padding: 120px 20px 80px; min-height: 100vh; width: 100%; max-width: 1400px; margin: 0 auto; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 15px; }
+        
+        .card { background: #0a0a0a; border: 1px solid var(--border); padding: 15px; cursor: pointer; transition: 0.3s; position: relative; overflow: hidden; }
+        .card:hover { border-color: #333; transform: translateY(-2px); }
+        .card img { width: 100%; height: auto; filter: grayscale(1); margin-bottom: 12px; transition: 0.5s; }
+        .card:hover img { filter: grayscale(0); }
+        
+        .btn { background: #fff; color: #000; border: none; padding: 16px; cursor: pointer; font-size: 0.75rem; font-weight: 800; letter-spacing: 1px; width: 100%; border-radius: 2px; transition: 0.2s; }
+        .btn:active { transform: scale(0.98); }
+        .btn:disabled { background: #111; color: #333; cursor: not-allowed; }
+        
+        #infoPage { position: fixed; inset: 0; background: #000; z-index: 5000; padding: 20px; overflow-y: auto; }
+        .info-layout { display: flex; flex-direction: column; gap: 30px; margin-top: 40px; }
+        
+        #activityWrapper { position: fixed; bottom: 0; left: 0; width: 100%; background: #000; border-top: 1px solid var(--border); padding: 12px 20px; z-index: 6000; height: 50px; overflow: hidden; }
+        #liveFeed { display: flex; flex-direction: column-reverse; }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* RESPONSIVE QUERIES */
+        @media (max-width: 768px) {
+            .auth-hero { display: none; }
+            .auth-form-side { width: 100%; padding: 30px; }
+            .auth-card { max-width: 100%; }
+        }
+
+        @media (min-width: 768px) {
+            .grid { grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 25px; }
+            .info-layout { display: grid; grid-template-columns: 1.5fr 1fr; padding-top: 40px; }
+            #activityWrapper { bottom: 20px; right: 20px; left: auto; width: 300px; height: 150px; border: 1px solid var(--border); border-radius: 4px; }
+            header { padding: 25px 60px; }
+            .top-bar { top: 75px; padding: 12px 60px; }
+            .page { padding: 160px 60px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="authScreen">
+        <div class="auth-container">
+            <div class="auth-hero">
+                <p style="color:var(--accent); font-size:0.6rem; letter-spacing:5px; margin-bottom:15px;">TERMINAL_ACCESS_v1</p>
+                <h1>Digital<br>Equity.</h1>
+                <p style="color:#555; font-size:0.9rem; max-width:350px; margin-top:25px; line-height:1.6;">Secure, real-time asset liquidation and milestone-based exchange protocol.</p>
+            </div>
+
+            <div class="auth-form-side">
+                <div class="auth-card" id="regBox">
+                    <h2>Init_Session</h2>
+                    <div class="input-group">
+                        <label>IDENTITY NAME</label>
+                        <input type="text" id="regName" class="modern-input" placeholder="User Name">
+                    </div>
+                    <div class="input-group">
+                        <label>EMAIL ADDRESS</label>
+                        <input type="email" id="regEmail" class="modern-input" placeholder="name@protocol.com">
+                    </div>
+                    <div class="input-group">
+                        <label>ACCESS KEY</label>
+                        <input type="password" id="regPass" class="modern-input" placeholder="••••••••">
+                    </div>
+                    <div class="input-group" style="display:flex; align-items:flex-end; gap:15px; border-top: 1px solid #111; padding-top:20px;">
+                        <span id="capDisplay" style="font-size:0.8rem; color:var(--accent);"></span>
+                        <input type="number" id="capInput" class="modern-input" style="width:80px; border-bottom-color:#333;" placeholder="?">
+                    </div>
+                    <button class="btn" onclick="handleRegistration()">CREATE VAULT</button>
+                    <p style="font-size:0.6rem; margin-top:30px; color:#444;">RECURRING ENTITY? <span onclick="toggleAuth(false)" style="color:#fff; cursor:pointer;">LOGIN</span></p>
+                </div>
+
+                <div class="auth-card hidden" id="loginBox">
+                    <h2>Authenticate</h2>
+                    <div class="input-group">
+                        <label>EMAIL ADDRESS</label>
+                        <input type="email" id="logEmail" class="modern-input">
+                    </div>
+                    <div class="input-group">
+                        <label>ACCESS KEY</label>
+                        <input type="password" id="logPass" class="modern-input">
+                    </div>
+                    <button class="btn" onclick="handleLogin()">ENTER SYSTEM</button>
+                    <p style="font-size:0.6rem; margin-top:30px; color:#444;">NEW IDENTITY? <span onclick="toggleAuth(true)" style="color:#fff; cursor:pointer;">REGISTER</span></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="mainUI" class="hidden">
+        <div class="top-bar">
+            <span>NETWORK_BAL: <span style="color:var(--accent)" id="walletBal">0.00</span> ETH</span>
+            <span id="navUser">---</span>
+        </div>
+
+        <header>
+            <div class="logo" onclick="showPage('home')">S</div>
+            <nav>
+                <a onclick="showPage('shop')">MARKET</a>
+                <a onclick="showPage('account')">VAULT</a>
+            </nav>
+        </header>
+
+        <main>
+            <section id="home" class="page">
+                <h1 style="font-size: clamp(2.5rem, 10vw, 4rem); letter-spacing: -2px; margin-bottom: 10px;">Institutional Liquidity.</h1>
+                <p style="color:#666; font-size:1rem; max-width: 500px; margin-bottom: 30px;">Trade verified digital assets with 100% transparency. Every transaction is logged and immutable.</p>
+                <button class="btn" onclick="showPage('shop')" style="width:auto; padding: 20px 40px;">VIEW MARKET DATA</button>
+            </section>
+
+            <section id="shop" class="page hidden">
+                <div id="marketGrid" class="grid"></div>
+            </section>
+
+            <section id="account" class="page hidden">
+                <div id="ownedGrid" class="grid"></div>
+                <button onclick="logout()" style="background:none; border:none; color:#ff4444; font-size:0.6rem; margin-top:50px; cursor:pointer; letter-spacing:2px;">[ TERMINATE SESSION ]</button>
+            </section>
+        </main>
+
+        <div id="activityWrapper">
+            <div id="liveFeed"></div>
+        </div>
+    </div>
+
+    <div id="infoPage" class="hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:0.6rem; letter-spacing:3px; color:#444;">ASSET_DETAILS</span>
+            <span style="font-size:40px; cursor:pointer; line-height:1;" onclick="closeInfo()">×</span>
+        </div>
+        <div id="infoContent" class="info-layout"></div>
+    </div>
+
+    <script>
+        const P_KEY = "TafPZs-UZU9cy0pVB", S_ID = "service_2194yob", T_ID = "template_x6a93uc";
+        emailjs.init(P_KEY);
+
+        let captchaAnswer, myChart;
+        let sessionUser = JSON.parse(localStorage.getItem('s_session'));
+        
+        const DEFAULTS = [
+            { id: 1, name: "ONYX_NODE", price: 1.25, supply: 500, goal: 500, history: [1.20, 1.22, 1.25], img: "https://picsum.photos/id/1/600/400?grayscale" },
+            { id: 2, name: "VOID_CORE", price: 0.88, supply: 500, goal: 500, history: [0.85, 0.86, 0.88], img: "https://picsum.photos/id/2/600/400?grayscale" },
+            { id: 3, name: "SPECTRE_UNIT", price: 2.10, supply: 500, goal: 500, history: [2.00, 2.05, 2.10], img: "https://picsum.photos/id/3/600/400?grayscale" }
+        ];
+
+        let marketData = JSON.parse(localStorage.getItem('s_global_market')) || DEFAULTS;
+
+        function toggleAuth(isReg) {
+            document.getElementById('regBox').classList.toggle('hidden', !isReg);
+            document.getElementById('loginBox').classList.toggle('hidden', isReg);
+            initCaptcha();
+        }
+
+        function initCaptcha() {
+            const n1 = Math.floor(Math.random()*9)+1, n2 = Math.floor(Math.random()*9)+1;
+            captchaAnswer = n1 + n2;
+            document.getElementById('capDisplay').innerText = `VERIFY_SUM: ${n1} + ${n2}`;
+        }
+
+        function render() {
+            if(!sessionUser) return;
+            document.getElementById('authScreen').classList.add('hidden');
+            document.getElementById('mainUI').classList.remove('hidden');
+            document.getElementById('walletBal').innerText = sessionUser.balance.toFixed(2);
+            document.getElementById('navUser').innerText = sessionUser.user.toUpperCase();
+
+            document.getElementById('marketGrid').innerHTML = marketData.map(p => `
+                <div class="card" onclick="openInfo(${p.id})">
+                    <img src="${p.img}">
+                    <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:900;">
+                        <span>${p.name}</span><span style="color:var(--accent)">${p.price.toFixed(2)}</span>
+                    </div>
+                    <div style="width:100%; height:1px; background:#1a1a1a; margin: 12px 0;">
+                        <div style="width:${((500-p.supply)/500)*100}%; height:100%; background:var(--accent); box-shadow: 0 0 10px var(--accent);"></div>
+                    </div>
+                </div>`).join('');
+
+            let owned = '';
+            for(let id in sessionUser.owned) {
+                if(sessionUser.owned[id] > 0) {
+                    const item = marketData.find(x => x.id == id);
+                    owned += `<div class="card" onclick="openInfo(${id})"><img src="${item.img}"><b>${item.name}</b><br><span style="font-size:10px; opacity:0.5;">HOLDING: ${sessionUser.owned[id]} UNITS</span></div>`;
+                }
+            }
+            document.getElementById('ownedGrid').innerHTML = owned || '<p style="font-size:0.7rem; color:#444;">VAULT_EMPTY: No assets found in local storage.</p>';
+        }
+
+        function buyBulk(id) {
+            const p = marketData.find(x => x.id === id);
+            const qty = parseInt(document.getElementById('buyQty').value) || 1;
+            const cost = (p.price * qty) * 1.005; // 0.5% fee
+
+            if(sessionUser.balance < cost) return alert("INSUFFICIENT_LIQUIDITY: Check balance + protocol fee.");
+
+            sessionUser.balance -= cost;
+            sessionUser.owned[id] = (sessionUser.owned[id] || 0) + qty;
+            p.supply -= qty;
+            p.history.push(p.price); // Financial Truth: Only record on action
+            
+            addActivity(`TX_SUCCESS: ${qty} ${p.name} acquired @ ${p.price}`);
+            save(); openInfo(id);
+        }
+
+        function sellOne(id, isProfit) {
+            const p = marketData.find(x => x.id === id);
+            const sellPrice = isProfit ? p.price * 1.03 : p.price;
+            
+            sessionUser.owned[id] -= 1;
+            sessionUser.balance += sellPrice;
+            p.supply += 1;
+            p.price = sellPrice;
+            p.history.push(p.price); 
+            
+            addActivity(`LIQUIDATED: 1 unit @ ${sellPrice.toFixed(2)}`);
+            save(); openInfo(id);
+        }
+
+        function openInfo(id) {
+            const p = marketData.find(x => x.id === id);
+            const held = 500 - p.supply;
+            document.getElementById('infoPage').classList.remove('hidden');
+            document.getElementById('infoContent').innerHTML = `
+                <div class="chart-container" style="background:#050505; border:1px solid #111; padding:20px;">
+                    <canvas id="mainChart"></canvas>
+                </div>
+                <div>
+                    <h2 style="margin:0; letter-spacing:2px;">${p.name}</h2>
+                    <h1 style="color:var(--accent); font-size:2.5rem; margin:15px 0;">${p.price.toFixed(2)} <span style="font-size:1rem; color:#444;">ETH</span></h1>
+                    <p style="font-size:0.7rem; color:#555; letter-spacing:1px;">GLOBAL_SUPPLY_LOCKED: ${held} / 500</p>
+                    
+                    <div style="margin-top:40px;">
+                        <label style="font-size:10px; color:#444;">ORDER_QUANTITY</label>
+                        <input type="number" id="buyQty" class="modern-input" value="1" min="1" max="${p.supply}" style="margin-bottom:20px;">
+                        <button class="btn" onclick="buyBulk(${p.id})">EXECUTE PURCHASE</button>
+                    </div>
+
+                    ${(sessionUser.owned[p.id] || 0) > 0 ? `
+                        <div style="margin-top:30px; display:grid; gap:10px;">
+                            <button class="btn" style="background:#111; color:#fff; border:1px solid #222;" onclick="sellOne(${p.id}, false)">MARKET_EXIT</button>
+                            <button class="btn" style="background:var(--accent); color:#000;" 
+                                ${held < 500 ? 'disabled' : ''} onclick="sellOne(${p.id}, true)">
+                                PROFIT_EXIT (3%)
+                            </button>
+                        </div>
+                    ` : ''}
+                </div>
+            `;
+            initChart(p.history);
+        }
+
+        function initChart(data) {
+            const ctx = document.getElementById('mainChart').getContext('2d');
+            if(myChart) myChart.destroy();
+            myChart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: data.map((_,i) => i),
+                    datasets: [{ 
+                        data: data, 
+                        borderColor: '#00ff41', 
+                        borderWidth: 2, 
+                        tension: 0, // Finance charts usually have less tension for accuracy
+                        pointRadius: 4,
+                        pointBackgroundColor: '#00ff41',
+                        fill: true, 
+                        backgroundColor: 'rgba(0,255,65,0.02)' 
+                    }]
+                },
+                options: { 
+                    responsive: true, 
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } }, 
+                    scales: { 
+                        x: { display: false }, 
+                        y: { ticks: { color: '#333', font: { size: 10 } }, grid: { color: '#111' } } 
+                    } 
+                }
+            });
+        }
+
+        function addActivity(msg) {
+            const entry = document.createElement('div');
+            entry.style.cssText = "font-size: 9px; color: var(--accent); margin-bottom: 4px; font-family: monospace;";
+            entry.innerHTML = `[${new Date().toLocaleTimeString()}] > ${msg}`;
+            document.getElementById('liveFeed').prepend(entry);
+        }
+
+        function showPage(id) {
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+            render();
+        }
+
+        function save() {
+            localStorage.setItem('s_global_market', JSON.stringify(marketData));
+            localStorage.setItem(`u_${sessionUser.email}`, JSON.stringify(sessionUser));
+            localStorage.setItem('s_session', JSON.stringify(sessionUser));
+        }
+
+        async function handleRegistration() {
+            const email = document.getElementById('regEmail').value;
+            const name = document.getElementById('regName').value;
+            const pass = document.getElementById('regPass').value;
+            if(!email || !pass || parseInt(document.getElementById('capInput').value) !== captchaAnswer) return alert("DATA_ERROR: Incomplete fields or captcha failure.");
+            
+            const userObj = { name, user: name, email, pass, balance: 100.0, owned: {} };
+            localStorage.setItem(`u_${email}`, JSON.stringify(userObj));
+            localStorage.setItem('s_session', JSON.stringify(userObj));
+            location.reload();
+        }
+
+        function handleLogin() {
+            const e = document.getElementById('logEmail').value, p = document.getElementById('logPass').value;
+            const u = JSON.parse(localStorage.getItem(`u_${e}`));
+            if(u && u.pass === p) { localStorage.setItem('s_session', JSON.stringify(u)); location.reload(); }
+            else alert("AUTH_FAILED: Invalid credentials.");
+        }
+
+        function logout() { localStorage.removeItem('s_session'); location.reload(); }
+        function closeInfo() { document.getElementById('infoPage').classList.add('hidden'); render(); }
+        window.onload = () => { initCaptcha(); if(sessionUser) render(); };
+    </script>
+</body>
+</html>
