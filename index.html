@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>S — Milestone Exchange</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/@emailjs/browser@3/dist/email.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
@@ -57,7 +58,6 @@
 
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 
-        /* RESPONSIVE QUERIES */
         @media (max-width: 768px) {
             .auth-hero { display: none; }
             .auth-form-side { width: 100%; padding: 30px; }
@@ -98,10 +98,6 @@
                     <div class="input-group">
                         <label>ACCESS KEY</label>
                         <input type="password" id="regPass" class="modern-input" placeholder="••••••••">
-                    </div>
-                    <div class="input-group" style="display:flex; align-items:flex-end; gap:15px; border-top: 1px solid #111; padding-top:20px;">
-                        <span id="capDisplay" style="font-size:0.8rem; color:var(--accent);"></span>
-                        <input type="number" id="capInput" class="modern-input" style="width:80px; border-bottom-color:#333;" placeholder="?">
                     </div>
                     <button class="btn" onclick="handleRegistration()">CREATE VAULT</button>
                     <p style="font-size:0.6rem; margin-top:30px; color:#444;">RECURRING ENTITY? <span onclick="toggleAuth(false)" style="color:#fff; cursor:pointer;">LOGIN</span></p>
@@ -169,194 +165,167 @@
     </div>
 
     <script>
-        const P_KEY = "TafPZs-UZU9cy0pVB", S_ID = "service_2194yob", T_ID = "template_x6a93uc";
-        emailjs.init(P_KEY);
+// --- DATABASE CONNECTION ---
+const supabaseUrl = 'https://hlnxmamtqqqtsomemfth.supabase.co';
+const supabaseKey = 'sb_publishable_ZpGvgKPhklee2ah5-5ab2A_x1hOhQGt';
+const supabaseClient = supabase.createClient(supabaseUrl, supabaseKey);
 
-        let captchaAnswer, myChart;
-        let sessionUser = JSON.parse(localStorage.getItem('s_session'));
-        
-        const DEFAULTS = [
-            { id: 1, name: "ONYX_NODE", price: 1.25, supply: 500, goal: 500, history: [1.20, 1.22, 1.25], img: "https://picsum.photos/id/1/600/400?grayscale" },
-            { id: 2, name: "VOID_CORE", price: 0.88, supply: 500, goal: 500, history: [0.85, 0.86, 0.88], img: "https://picsum.photos/id/2/600/400?grayscale" },
-            { id: 3, name: "SPECTRE_UNIT", price: 2.10, supply: 500, goal: 500, history: [2.00, 2.05, 2.10], img: "https://picsum.photos/id/3/600/400?grayscale" }
-        ];
+const P_KEY = "TafPZs-UZU9cy0pVB", S_ID = "service_2194yob", T_ID = "template_x6a93uc";
+emailjs.init(P_KEY);
 
-        let marketData = JSON.parse(localStorage.getItem('s_global_market')) || DEFAULTS;
+let myChart;
+let sessionUser = JSON.parse(localStorage.getItem('s_session'));
 
-        function toggleAuth(isReg) {
-            document.getElementById('regBox').classList.toggle('hidden', !isReg);
-            document.getElementById('loginBox').classList.toggle('hidden', isReg);
-            initCaptcha();
+// Set supply very high so we can hit 1000, 1500, 2000...
+const DEFAULTS = [
+    { id: 1, name: "ONYX_NODE", price: 1.25, supply: 99999, history: [1.20, 1.22, 1.25], img: "https://picsum.photos/id/1/600/400?grayscale" },
+    { id: 2, name: "VOID_CORE", price: 0.88, supply: 99999, history: [0.85, 0.86, 0.88], img: "https://picsum.photos/id/2/600/400?grayscale" },
+    { id: 3, name: "SPECTRE_UNIT", price: 2.10, supply: 99999, history: [2.00, 2.05, 2.10], img: "https://picsum.photos/id/3/600/400?grayscale" }
+];
+
+let marketData = JSON.parse(localStorage.getItem('s_global_market')) || DEFAULTS;
+
+async function save() {
+    localStorage.setItem('s_global_market', JSON.stringify(marketData));
+    localStorage.setItem('s_session', JSON.stringify(sessionUser));
+    if (sessionUser && sessionUser.email) {
+        await supabaseClient.from('profiles').update({ balance: sessionUser.balance, owned: sessionUser.owned }).eq('email', sessionUser.email);
+    }
+}
+
+function render() {
+    if(!sessionUser) return;
+    document.getElementById('authScreen').classList.add('hidden');
+    document.getElementById('mainUI').classList.remove('hidden');
+    document.getElementById('walletBal').innerText = parseFloat(sessionUser.balance).toFixed(2);
+    document.getElementById('navUser').innerText = sessionUser.user.toUpperCase();
+
+    document.getElementById('marketGrid').innerHTML = marketData.map(p => {
+        const totalSold = 99999 - p.supply;
+        const progress = ((totalSold % 500) / 500) * 100;
+        return `
+        <div class="card" onclick="openInfo(${p.id})">
+            <img src="${p.img}">
+            <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:900;">
+                <span>${p.name}</span><span style="color:var(--accent)">${p.price.toFixed(2)}</span>
+            </div>
+            <div style="width:100%; height:1px; background:#1a1a1a; margin: 12px 0;">
+                <div style="width:${progress}%; height:100%; background:var(--accent); box-shadow: 0 0 10px var(--accent);"></div>
+            </div>
+        </div>`;
+    }).join('');
+
+    let owned = '';
+    for(let id in sessionUser.owned) {
+        if(sessionUser.owned[id] > 0) {
+            const item = marketData.find(x => x.id == id);
+            owned += `<div class="card" onclick="openInfo(${id})"><img src="${item.img}"><b>${item.name}</b><br><span style="font-size:10px; opacity:0.5;">HOLDING: ${sessionUser.owned[id]} UNITS</span></div>`;
         }
+    }
+    document.getElementById('ownedGrid').innerHTML = owned || '<p style="font-size:0.7rem; color:#444;">VAULT_EMPTY.</p>';
+}
 
-        function initCaptcha() {
-            const n1 = Math.floor(Math.random()*9)+1, n2 = Math.floor(Math.random()*9)+1;
-            captchaAnswer = n1 + n2;
-            document.getElementById('capDisplay').innerText = `VERIFY_SUM: ${n1} + ${n2}`;
-        }
+function openInfo(id) {
+    const p = marketData.find(x => x.id === id);
+    const totalSold = 99999 - p.supply; 
+    
+    // THE LOGIC: 500 = 3%, 1000 = 6%, 1500 = 9%...
+    const currentTier = Math.floor(totalSold / 500); 
+    const nextGoal = (currentTier + 1) * 500;
+    const currentProfitBonus = currentTier * 3; 
 
-        function render() {
-            if(!sessionUser) return;
-            document.getElementById('authScreen').classList.add('hidden');
-            document.getElementById('mainUI').classList.remove('hidden');
-            document.getElementById('walletBal').innerText = sessionUser.balance.toFixed(2);
-            document.getElementById('navUser').innerText = sessionUser.user.toUpperCase();
-
-            document.getElementById('marketGrid').innerHTML = marketData.map(p => `
-                <div class="card" onclick="openInfo(${p.id})">
-                    <img src="${p.img}">
-                    <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:900;">
-                        <span>${p.name}</span><span style="color:var(--accent)">${p.price.toFixed(2)}</span>
-                    </div>
-                    <div style="width:100%; height:1px; background:#1a1a1a; margin: 12px 0;">
-                        <div style="width:${((500-p.supply)/500)*100}%; height:100%; background:var(--accent); box-shadow: 0 0 10px var(--accent);"></div>
-                    </div>
-                </div>`).join('');
-
-            let owned = '';
-            for(let id in sessionUser.owned) {
-                if(sessionUser.owned[id] > 0) {
-                    const item = marketData.find(x => x.id == id);
-                    owned += `<div class="card" onclick="openInfo(${id})"><img src="${item.img}"><b>${item.name}</b><br><span style="font-size:10px; opacity:0.5;">HOLDING: ${sessionUser.owned[id]} UNITS</span></div>`;
-                }
-            }
-            document.getElementById('ownedGrid').innerHTML = owned || '<p style="font-size:0.7rem; color:#444;">VAULT_EMPTY: No assets found in local storage.</p>';
-        }
-
-        function buyBulk(id) {
-            const p = marketData.find(x => x.id === id);
-            const qty = parseInt(document.getElementById('buyQty').value) || 1;
-            const cost = (p.price * qty) * 1.005; // 0.5% fee
-
-            if(sessionUser.balance < cost) return alert("INSUFFICIENT_LIQUIDITY: Check balance + protocol fee.");
-
-            sessionUser.balance -= cost;
-            sessionUser.owned[id] = (sessionUser.owned[id] || 0) + qty;
-            p.supply -= qty;
-            p.history.push(p.price); // Financial Truth: Only record on action
+    document.getElementById('infoPage').classList.remove('hidden');
+    document.getElementById('infoContent').innerHTML = `
+        <div class="chart-container" style="background:#050505; border:1px solid #111; padding:20px;">
+            <canvas id="mainChart"></canvas>
+        </div>
+        <div>
+            <h2 style="margin:0; letter-spacing:2px;">${p.name}</h2>
+            <p style="font-size:0.6rem; color:var(--accent); margin-top:5px;">ACTIVE_TIER: ${currentTier}</p>
+            <h1 style="color:var(--accent); font-size:2.5rem; margin:15px 0;">${p.price.toFixed(2)} <span style="font-size:1rem; color:#444;">ETH</span></h1>
             
-            addActivity(`TX_SUCCESS: ${qty} ${p.name} acquired @ ${p.price}`);
-            save(); openInfo(id);
-        }
+            <p style="font-size:0.7rem; color:#555; letter-spacing:1px;">GOAL: ${totalSold} / ${nextGoal} UNITS</p>
+            <div style="width:100%; height:4px; background:#111; margin: 10px 0;">
+                <div style="width:${((totalSold % 500) / 500) * 100}%; height:100%; background:var(--accent);"></div>
+            </div>
 
-        function sellOne(id, isProfit) {
-            const p = marketData.find(x => x.id === id);
-            const sellPrice = isProfit ? p.price * 1.03 : p.price;
-            
-            sessionUser.owned[id] -= 1;
-            sessionUser.balance += sellPrice;
-            p.supply += 1;
-            p.price = sellPrice;
-            p.history.push(p.price); 
-            
-            addActivity(`LIQUIDATED: 1 unit @ ${sellPrice.toFixed(2)}`);
-            save(); openInfo(id);
-        }
+            <div style="margin-top:40px;">
+                <label style="font-size:10px; color:#444;">QUANTITY</label>
+                <input type="number" id="buyQty" class="modern-input" value="1" min="1" max="${p.supply}">
+                <button class="btn" onclick="buyBulk(${p.id})">PURCHASE</button>
+            </div>
 
-        function openInfo(id) {
-            const p = marketData.find(x => x.id === id);
-            const held = 500 - p.supply;
-            document.getElementById('infoPage').classList.remove('hidden');
-            document.getElementById('infoContent').innerHTML = `
-                <div class="chart-container" style="background:#050505; border:1px solid #111; padding:20px;">
-                    <canvas id="mainChart"></canvas>
+            ${(sessionUser.owned[p.id] || 0) > 0 ? `
+                <div style="margin-top:30px; display:grid; gap:10px;">
+                    <button class="btn" style="background:#111; color:#fff; border:1px solid #222;" onclick="sellOne(${p.id}, 0)">MARKET_EXIT (0%)</button>
+                    <button class="btn" style="background:var(--accent); color:#000;" 
+                        ${currentTier < 1 ? 'disabled' : ''} onclick="sellOne(${p.id}, ${currentProfitBonus})">
+                        PROFIT_EXIT (${currentProfitBonus}%)
+                    </button>
                 </div>
-                <div>
-                    <h2 style="margin:0; letter-spacing:2px;">${p.name}</h2>
-                    <h1 style="color:var(--accent); font-size:2.5rem; margin:15px 0;">${p.price.toFixed(2)} <span style="font-size:1rem; color:#444;">ETH</span></h1>
-                    <p style="font-size:0.7rem; color:#555; letter-spacing:1px;">GLOBAL_SUPPLY_LOCKED: ${held} / 500</p>
-                    
-                    <div style="margin-top:40px;">
-                        <label style="font-size:10px; color:#444;">ORDER_QUANTITY</label>
-                        <input type="number" id="buyQty" class="modern-input" value="1" min="1" max="${p.supply}" style="margin-bottom:20px;">
-                        <button class="btn" onclick="buyBulk(${p.id})">EXECUTE PURCHASE</button>
-                    </div>
+            ` : ''}
+        </div>
+    `;
+    initChart(p.history);
+}
 
-                    ${(sessionUser.owned[p.id] || 0) > 0 ? `
-                        <div style="margin-top:30px; display:grid; gap:10px;">
-                            <button class="btn" style="background:#111; color:#fff; border:1px solid #222;" onclick="sellOne(${p.id}, false)">MARKET_EXIT</button>
-                            <button class="btn" style="background:var(--accent); color:#000;" 
-                                ${held < 500 ? 'disabled' : ''} onclick="sellOne(${p.id}, true)">
-                                PROFIT_EXIT (3%)
-                            </button>
-                        </div>
-                    ` : ''}
-                </div>
-            `;
-            initChart(p.history);
-        }
+async function buyBulk(id) {
+    const p = marketData.find(x => x.id === id);
+    const qty = parseInt(document.getElementById('buyQty').value) || 1;
+    const cost = (p.price * qty) * 1.005;
+    if(sessionUser.balance < cost) return alert("INSUFFICIENT_FUNDS");
+    sessionUser.balance -= cost;
+    sessionUser.owned[id] = (sessionUser.owned[id] || 0) + qty;
+    p.supply -= qty;
+    await save(); 
+    openInfo(id);
+}
 
-        function initChart(data) {
-            const ctx = document.getElementById('mainChart').getContext('2d');
-            if(myChart) myChart.destroy();
-            myChart = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: data.map((_,i) => i),
-                    datasets: [{ 
-                        data: data, 
-                        borderColor: '#00ff41', 
-                        borderWidth: 2, 
-                        tension: 0, // Finance charts usually have less tension for accuracy
-                        pointRadius: 4,
-                        pointBackgroundColor: '#00ff41',
-                        fill: true, 
-                        backgroundColor: 'rgba(0,255,65,0.02)' 
-                    }]
-                },
-                options: { 
-                    responsive: true, 
-                    maintainAspectRatio: false,
-                    plugins: { legend: { display: false } }, 
-                    scales: { 
-                        x: { display: false }, 
-                        y: { ticks: { color: '#333', font: { size: 10 } }, grid: { color: '#111' } } 
-                    } 
-                }
-            });
-        }
+async function sellOne(id, profitPct) {
+    const p = marketData.find(x => x.id === id);
+    const sellPrice = p.price * (1 + (profitPct / 100));
+    sessionUser.owned[id] -= 1;
+    sessionUser.balance += sellPrice;
+    p.supply += 1;
+    p.price = sellPrice;
+    p.history.push(sellPrice);
+    addActivity(`SOLD: ${p.name} @ ${sellPrice.toFixed(2)} (${profitPct}% profit)`);
+    await save(); 
+    openInfo(id);
+}
 
-        function addActivity(msg) {
-            const entry = document.createElement('div');
-            entry.style.cssText = "font-size: 9px; color: var(--accent); margin-bottom: 4px; font-family: monospace;";
-            entry.innerHTML = `[${new Date().toLocaleTimeString()}] > ${msg}`;
-            document.getElementById('liveFeed').prepend(entry);
-        }
+// UI & Auth remains the same...
+function initChart(data) {
+    const ctx = document.getElementById('mainChart').getContext('2d');
+    if(myChart) myChart.destroy();
+    myChart = new Chart(ctx, { type: 'line', data: { labels: data.map((_,i)=>i), datasets: [{ data, borderColor: '#00ff41', borderWidth: 2, fill: true, backgroundColor: 'rgba(0,255,65,0.05)' }] }, options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { grid: { color: '#111' } } } } });
+}
+function addActivity(msg) { const e = document.createElement('div'); e.style.cssText = "font-size:9px; color:var(--accent); margin-bottom:4px;"; e.innerHTML = `[${new Date().toLocaleTimeString()}] > ${msg}`; document.getElementById('liveFeed').prepend(e); }
+function showPage(id) { document.querySelectorAll('section').forEach(s => s.classList.add('hidden')); document.getElementById(id).classList.remove('hidden'); render(); }
+function toggleAuth(isReg) { document.getElementById('regBox').classList.toggle('hidden', !isReg); document.getElementById('loginBox').classList.toggle('hidden', isReg); }
+async function handleRegistration() {
+    const email = document.getElementById('regEmail').value, name = document.getElementById('regName').value, pass = document.getElementById('regPass').value;
+    const userObj = { name, user: name, email, pass, balance: 100.0, owned: {} };
+    const { error } = await supabaseClient.from('profiles').insert([userObj]);
+    if (error) return alert("ERROR");
+    localStorage.setItem('s_session', JSON.stringify(userObj));
+    location.reload();
+}
+async function handleLogin() {
+    const e = document.getElementById('logEmail').value, p = document.getElementById('logPass').value;
+    const { data: user } = await supabaseClient.from('profiles').select('*').eq('email', e).eq('pass', p).single();
+    if (user) { localStorage.setItem('s_session', JSON.stringify(user)); location.reload(); } else alert("FAIL");
+}
+function logout() { localStorage.removeItem('s_session'); location.reload(); }
+function closeInfo() { document.getElementById('infoPage').classList.add('hidden'); render(); }
 
-        function showPage(id) {
-            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
-            document.getElementById(id).classList.remove('hidden');
-            render();
-        }
-
-        function save() {
-            localStorage.setItem('s_global_market', JSON.stringify(marketData));
-            localStorage.setItem(`u_${sessionUser.email}`, JSON.stringify(sessionUser));
-            localStorage.setItem('s_session', JSON.stringify(sessionUser));
-        }
-
-        async function handleRegistration() {
-            const email = document.getElementById('regEmail').value;
-            const name = document.getElementById('regName').value;
-            const pass = document.getElementById('regPass').value;
-            if(!email || !pass || parseInt(document.getElementById('capInput').value) !== captchaAnswer) return alert("DATA_ERROR: Incomplete fields or captcha failure.");
-            
-            const userObj = { name, user: name, email, pass, balance: 100.0, owned: {} };
-            localStorage.setItem(`u_${email}`, JSON.stringify(userObj));
-            localStorage.setItem('s_session', JSON.stringify(userObj));
-            location.reload();
-        }
-
-        function handleLogin() {
-            const e = document.getElementById('logEmail').value, p = document.getElementById('logPass').value;
-            const u = JSON.parse(localStorage.getItem(`u_${e}`));
-            if(u && u.pass === p) { localStorage.setItem('s_session', JSON.stringify(u)); location.reload(); }
-            else alert("AUTH_FAILED: Invalid credentials.");
-        }
-
-        function logout() { localStorage.removeItem('s_session'); location.reload(); }
-        function closeInfo() { document.getElementById('infoPage').classList.add('hidden'); render(); }
-        window.onload = () => { initCaptcha(); if(sessionUser) render(); };
+window.onload = async () => { 
+    if(sessionUser) {
+        const { data: freshUser } = await supabaseClient.from('profiles').select('*').eq('email', sessionUser.email).single();
+        if(freshUser) { sessionUser = freshUser; localStorage.setItem('s_session', JSON.stringify(freshUser)); }
+        render(); 
+    }
+};
     </script>
 </body>
 </html>
